@@ -54,7 +54,11 @@ function ideaState(idea: Idea | null): unknown {
     tagIds: [...idea.tagIds].sort(),
     pinned: idea.pinned,
     priority: idea.priority,
-    archivedAt: idea.archivedAt
+    archivedAt: idea.archivedAt,
+    kind: idea.kind,
+    status: idea.status,
+    dueAt: idea.dueAt,
+    completedAt: idea.completedAt
   }
 }
 

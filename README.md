@@ -98,6 +98,10 @@ node backend/main.mjs
 
 H5 的访问地址是 `https://notes.cidychou.com`。微信小程序和 H5 默认请求 `https://api.cidychou.com` 上的笔记接口。本地开发时可用 `TARO_APP_API_BASE_URL` 覆盖接口地址，通过 Makefile 打包时可用 `API_BASE_URL` 覆盖。
 
+## Agent API 与 CLI
+
+除了 `/api/sync`，后端还提供按空间隔离的单条增删改查接口（`/api/ideas`、`/api/projects`、`/api/tags`）、每个空间可用的 agent token，以及零依赖命令行工具 `backend/scripts/ideas-cli.mjs`，方便助手和脚本读写同一份数据。Idea 新增了 `kind`（灵感/待办）、`status`、`dueAt`、`completedAt`、`createdBy`/`updatedBy` 字段。详见 `docs/AGENT_API.md`。
+
 ## SG 服务器
 
 SSH 别名为 `sg`。Nginx 从 `/srv/glimmer-notes/client` 提供 H5，并将 API 域名上的 `/api/auth/login`、`/api/auth/session` 和 `/api/sync` 转发到本机的 `glimmer-notes.service`。后端代码在 `/srv/glimmer-notes/backend`，配置在 `/etc/glimmer-notes/backend.env`，数据在 `/var/lib/glimmer-notes`。

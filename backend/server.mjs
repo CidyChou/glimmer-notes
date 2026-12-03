@@ -1,6 +1,19 @@
 import http from 'node:http'
 import path from 'node:path'
+import { AgentTokenRegistry, looksLikeAgentToken } from './lib/agentTokens.mjs'
 import { createSessionToken, verifySessionToken } from './lib/auth.mjs'
+import {
+  ApiError,
+  createIdea,
+  createProject,
+  deleteIdea,
+  listIdeas,
+  listProjects,
+  listTags,
+  requestActor,
+  updateIdea,
+  updateProject
+} from './lib/ideasApi.mjs'
 import { ValidationError } from './lib/schema.mjs'
 import { isValidSpaceKey, normalizeSpaceKey, SpaceRegistry, spaceIdForKey } from './lib/spaces.mjs'
 
@@ -39,6 +52,14 @@ async function readJson(request) {
   }
 }
 
+function pathId(raw) {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    throw new ApiError(400, 'invalid_payload', 'malformed id in path')
+  }
+}
+
 function bearerToken(request) {
   const authorization = request.headers.authorization || ''
   const match = /^Bearer\s+(.+)$/i.exec(authorization)
@@ -48,13 +69,14 @@ function bearerToken(request) {
 export async function createApiServer(config) {
   const registry = config.registry || new SpaceRegistry(config.dataDir)
   await registry.init()
+  const agentTokens = config.agentTokens || new AgentTokenRegistry(config.dataDir)
   const failures = new Map()
 
   return http.createServer(async (request, response) => {
     const corsHeaders = {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Glimmer-Actor',
+      'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS'
     }
 
     if (request.method === 'OPTIONS') {
@@ -99,22 +121,61 @@ export async function createApiServer(config) {
         }, corsHeaders)
       }
 
-      const session = verifySessionToken(bearerToken(request), config.sessionSecret)
-      if (!session) return json(response, 401, { error: 'unauthorized' }, corsHeaders)
-      const store = await registry.getStore(session.spaceId)
+      const bearer = bearerToken(request)
+      const auth = looksLikeAgentToken(bearer)
+        ? await agentTokens.verify(bearer)
+        : verifySessionToken(bearer, config.sessionSecret)
+      if (!auth) return json(response, 401, { error: 'unauthorized' }, corsHeaders)
+      const isAgentToken = auth.actor === 'agent'
+      const store = await registry.getStore(auth.spaceId)
 
       if (request.method === 'GET' && url.pathname === '/api/auth/session') {
-        return json(response, 200, { authenticated: true, expiresAt: session.expiresAt }, corsHeaders)
+        return json(response, 200, {
+          authenticated: true,
+          expiresAt: auth.expiresAt ?? null,
+          tokenType: isAgentToken ? 'agent' : 'session'
+        }, corsHeaders)
       }
 
-      if (request.method === 'GET' && url.pathname === '/api/sync') {
-        return json(response, 200, { ...store.read(), serverTime: Date.now() }, corsHeaders)
+      // Agent tokens are limited to the single-item REST API; whole-state sync stays with app sessions.
+      if (url.pathname === '/api/sync') {
+        if (isAgentToken) return json(response, 403, { error: 'forbidden', message: 'agent tokens cannot use /api/sync' }, corsHeaders)
+        if (request.method === 'GET') return json(response, 200, { ...store.read(), serverTime: Date.now() }, corsHeaders)
+        if (request.method === 'POST') {
+          const merged = await store.merge(await readJson(request))
+          return json(response, 200, { ...merged, serverTime: Date.now() }, corsHeaders)
+        }
       }
 
-      if (request.method === 'POST' && url.pathname === '/api/sync') {
-        const merged = await store.merge(await readJson(request))
-        return json(response, 200, { ...merged, serverTime: Date.now() }, corsHeaders)
+      const actor = requestActor(request, auth)
+      const method = request.method
+      if (url.pathname === '/api/ideas') {
+        if (method === 'GET') {
+          return json(response, 200, { ...listIdeas(store.read(), url.searchParams), serverTime: Date.now() }, corsHeaders)
+        }
+        if (method === 'POST') return json(response, 201, await createIdea(store, await readJson(request), actor), corsHeaders)
       }
+      const ideaMatch = /^\/api\/ideas\/([^/]+)$/.exec(url.pathname)
+      if (ideaMatch) {
+        const id = pathId(ideaMatch[1])
+        if (method === 'GET') {
+          const idea = store.read().ideas.find((item) => item.id === id)
+          if (!idea) throw new ApiError(404, 'not_found', `idea ${id} does not exist`)
+          return json(response, 200, idea, corsHeaders)
+        }
+        if (method === 'PATCH') return json(response, 200, await updateIdea(store, id, await readJson(request), actor), corsHeaders)
+        if (method === 'DELETE') return json(response, 200, await deleteIdea(store, id), corsHeaders)
+      }
+
+      if (url.pathname === '/api/projects') {
+        if (method === 'GET') return json(response, 200, listProjects(store.read()), corsHeaders)
+        if (method === 'POST') return json(response, 201, await createProject(store, await readJson(request)), corsHeaders)
+      }
+      const projectMatch = /^\/api\/projects\/([^/]+)$/.exec(url.pathname)
+      if (projectMatch && method === 'PATCH') {
+        return json(response, 200, await updateProject(store, pathId(projectMatch[1]), await readJson(request)), corsHeaders)
+      }
+      if (url.pathname === '/api/tags' && method === 'GET') return json(response, 200, listTags(store.read()), corsHeaders)
 
       return json(response, 404, { error: 'not_found' }, corsHeaders)
     } catch (error) {
@@ -122,7 +183,7 @@ export async function createApiServer(config) {
         return json(response, 400, { error: 'invalid_payload', message: error.message }, corsHeaders)
       }
       if (error?.statusCode) {
-        return json(response, error.statusCode, { error: error.message }, corsHeaders)
+        return json(response, error.statusCode, { error: error.message, ...(error.detail ? { message: error.detail } : {}) }, corsHeaders)
       }
       console.error('[glimmer-notes] request failed', error)
       return json(response, 500, { error: 'internal_error' }, corsHeaders)

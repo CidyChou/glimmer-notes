@@ -1,6 +1,7 @@
 import type { PriorityKey } from '@/types/idea'
 import type { Idea, IdeaTombstone } from '@/types/idea'
 import { DEFAULT_PROJECT_COLOR_SLOT, DEFAULT_PROJECT_ID } from '@/types/idea'
+import { NEW_IDEA_FIELDS } from '@/utils/ideaFields'
 
 /**
  * First-run demo notes. IDs MUST stay stable across devices/sessions.
@@ -50,7 +51,8 @@ export function materializeDemoSeeds(now = Date.now()): Idea[] {
       tagIds: [],
       pinned: seed.pinned,
       priority: seed.priority,
-      archivedAt: null
+      archivedAt: null,
+      ...NEW_IDEA_FIELDS
     }
   })
 }

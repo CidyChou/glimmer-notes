@@ -7,6 +7,7 @@ import {
   LEGACY_PROJECT_TAG_ID
 } from '@/types/idea'
 import type { Idea, IdeaProject, IdeaTag, IdeaTombstone } from '@/types/idea'
+import { normalizeIdeaFields } from '@/utils/ideaFields'
 import type { IdeaColorSlot } from '@/theme'
 
 const STORAGE_KEY = 'idea-space-v7-data'
@@ -81,7 +82,7 @@ export function activateIdeaStorageScope(next: string) {
   if (normalized) migrateUnscopedData(normalized)
 }
 
-type StoredIdea = Omit<Idea, 'colorSlot' | 'updatedAt' | 'projectId' | 'tagIds' | 'archivedAt'> & {
+type StoredIdea = Omit<Idea, 'colorSlot' | 'updatedAt' | 'projectId' | 'tagIds' | 'archivedAt' | 'kind' | 'status' | 'dueAt' | 'completedAt' | 'createdBy' | 'updatedBy'> & {
   colorSlot?: unknown
   color?: unknown
   updatedAt?: unknown
@@ -89,6 +90,12 @@ type StoredIdea = Omit<Idea, 'colorSlot' | 'updatedAt' | 'projectId' | 'tagIds' 
   tagIds?: unknown
   tagId?: unknown
   archivedAt?: unknown
+  kind?: unknown
+  status?: unknown
+  dueAt?: unknown
+  completedAt?: unknown
+  createdBy?: unknown
+  updatedBy?: unknown
 }
 
 export interface LocalIdeaState {
@@ -118,7 +125,11 @@ function legacyColorSlot(color: unknown, id: string): IdeaColorSlot {
 }
 
 function normalizeIdea(idea: StoredIdea): Idea {
-  const { color, colorSlot, updatedAt, projectId, tagIds, tagId, archivedAt, ...rest } = idea
+  const {
+    color, colorSlot, updatedAt, projectId, tagIds, tagId, archivedAt,
+    kind, status, dueAt, completedAt, createdBy, updatedBy,
+    ...rest
+  } = idea
   const normalizedProjectId = typeof projectId === 'string' && projectId ? projectId : DEFAULT_PROJECT_ID
   const legacyTagIds = typeof tagId === 'string' && tagId && tagId !== LEGACY_PROJECT_TAG_ID ? [tagId] : []
   const normalizedTagIds = Array.isArray(tagIds)
@@ -133,7 +144,8 @@ function normalizeIdea(idea: StoredIdea): Idea {
     projectId: normalizedProjectId,
     tagIds: normalizedTagIds,
     priority: idea.priority || 'inbox',
-    archivedAt: typeof archivedAt === 'number' ? archivedAt : null
+    archivedAt: typeof archivedAt === 'number' ? archivedAt : null,
+    ...normalizeIdeaFields({ kind, status, dueAt, completedAt, createdBy, updatedBy })
   }
 }
 

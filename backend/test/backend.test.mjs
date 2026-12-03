@@ -140,7 +140,7 @@ test('JSON store persists merged state across restarts', async () => {
     const second = new JsonSyncStore(file)
     await second.init()
     assert.equal(second.read().ideas[0].text, 'An idea')
-    assert.equal(JSON.parse(await readFile(file, 'utf8')).schemaVersion, 3)
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).schemaVersion, 4)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
