@@ -29,6 +29,7 @@
 - `services/sync`：空间密钥认证、同步队列、离线恢复与状态通知
 - `backend`：Node.js 同步 API、按密钥隔离的空间存储、冲突合并与原子 JSON 持久化
 - `theme`：全局皮肤定义、CSS 变量映射、主题状态与持久化
+- `backend/lib/ideasApi.mjs`、`backend/lib/agentTokens.mjs`、`backend/scripts/ideas-cli.mjs`：单条 REST 接口、agent token 与命令行（见 `docs/AGENT_API.md`）
 - `types/idea.ts`：数据模型
 - `constants/priorities.ts`：优先级定义
 

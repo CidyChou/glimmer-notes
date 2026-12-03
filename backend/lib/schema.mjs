@@ -1,4 +1,15 @@
-const PRIORITIES = new Set(['inbox', 'urgent', 'important', 'quick'])
+export const PRIORITIES = new Set(['inbox', 'urgent', 'important', 'quick'])
+export const KINDS = new Set(['idea', 'todo'])
+export const STATUSES = new Set(['todo', 'doing', 'done'])
+export const ACTORS = new Set(['user', 'agent'])
+export const STORE_SCHEMA_VERSION = 4
+
+/**
+ * Marks ideas that arrived without any of the v4 fields (kind/status/dueAt/...), i.e. written by an
+ * older client. Symbol keys are ignored by JSON/structuredClone, so this never leaks into storage or HTTP.
+ */
+export const LEGACY_SHAPE = Symbol('glimmer.legacyShape')
+const V4_IDEA_FIELDS = ['kind', 'status', 'dueAt', 'completedAt', 'createdBy', 'updatedBy']
 
 export class ValidationError extends Error {
   constructor(message) {
@@ -40,7 +51,17 @@ export function validateIdea(value) {
   const tagIds = Array.isArray(value.tagIds)
     ? [...new Set(value.tagIds.map((id) => requiredString(id, 'idea.tagIds[]', 128)))].slice(0, 50)
     : legacyTagId ? [legacyTagId] : []
-  return {
+  const legacyShape = V4_IDEA_FIELDS.every((field) => value[field] === undefined)
+  const kind = value.kind === undefined ? 'idea' : value.kind
+  if (!KINDS.has(kind)) throw new ValidationError("idea.kind must be 'idea' or 'todo'")
+  const status = value.status === undefined ? 'todo' : value.status
+  if (!STATUSES.has(status)) throw new ValidationError("idea.status must be 'todo', 'doing' or 'done'")
+  const createdBy = value.createdBy === undefined ? 'user' : value.createdBy
+  const updatedBy = value.updatedBy === undefined ? createdBy : value.updatedBy
+  if (!ACTORS.has(createdBy) || !ACTORS.has(updatedBy)) {
+    throw new ValidationError("idea.createdBy and idea.updatedBy must be 'user' or 'agent'")
+  }
+  const result = {
     id: requiredString(value.id, 'idea.id', 128),
     text: requiredString(value.text, 'idea.text', 10_000),
     createdAt: timestamp(value.createdAt, 'idea.createdAt'),
@@ -50,8 +71,16 @@ export function validateIdea(value) {
     tagIds,
     pinned: value.pinned,
     priority: value.priority,
-    archivedAt: value.archivedAt == null ? null : timestamp(value.archivedAt, 'idea.archivedAt')
+    archivedAt: value.archivedAt == null ? null : timestamp(value.archivedAt, 'idea.archivedAt'),
+    kind,
+    status,
+    dueAt: value.dueAt == null ? null : timestamp(value.dueAt, 'idea.dueAt'),
+    completedAt: value.completedAt == null ? null : timestamp(value.completedAt, 'idea.completedAt'),
+    createdBy,
+    updatedBy
   }
+  if (legacyShape) Object.defineProperty(result, LEGACY_SHAPE, { value: true, enumerable: false })
+  return result
 }
 
 export function validateTag(value) {
@@ -116,9 +145,9 @@ export function validateSyncPayload(value) {
 }
 
 export function validateStoredState(value) {
-  if (!value || ![1, 2, 3].includes(value.schemaVersion)) {
+  if (!value || ![1, 2, 3, 4].includes(value.schemaVersion)) {
     throw new ValidationError('unsupported store schema')
   }
   const payload = validateSyncPayload(value)
-  return { schemaVersion: 3, ...payload }
+  return { schemaVersion: STORE_SCHEMA_VERSION, ...payload }
 }

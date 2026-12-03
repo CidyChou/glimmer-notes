@@ -7,6 +7,7 @@ import type { SavedSpace } from '@/services/savedSpaces'
 import { mergeSyncStates } from '@/services/syncMerge'
 import { DEFAULT_PROJECT_ID, LEGACY_PROJECT_TAG_ID } from '@/types/idea'
 import type { Idea, IdeaProject, IdeaTag, IdeaTombstone } from '@/types/idea'
+import { normalizeIdeaFields } from '@/utils/ideaFields'
 
 const TOKEN_STORAGE_KEY = 'idea-space-sync-token-v1'
 const SPACE_KEY_STORAGE_KEY = 'idea-space-sync-space-key-v1'
@@ -342,7 +343,8 @@ function applyServerState(remote: SyncResponse, replaceLocal = false) {
         ? idea.tagIds.filter((id) => remoteTags.some((tag) => tag.id === id))
         : legacyTagId && legacyTagId !== LEGACY_PROJECT_TAG_ID ? [legacyTagId] : [],
       colorSlot: project?.colorSlot ?? idea.colorSlot,
-      archivedAt: typeof idea.archivedAt === 'number' ? idea.archivedAt : null
+      archivedAt: typeof idea.archivedAt === 'number' ? idea.archivedAt : null,
+      ...normalizeIdeaFields(idea)
     }
   })
   if (replaceLocal) {

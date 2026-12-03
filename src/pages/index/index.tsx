@@ -27,6 +27,7 @@ import { composeIdeaText } from '@/utils/ideaText'
 import { DEFAULT_PROJECT_ID } from '@/types/idea'
 import type { Idea, IdeaDropTarget, IdeaProject, IdeaTag, PriorityKey } from '@/types/idea'
 import { findIdeaProject, findIdeaTags, findProjectById, toggleTagId } from '@/utils/tags'
+import { NEW_IDEA_FIELDS } from '@/utils/ideaFields'
 import { useTheme } from '@/theme'
 import type { IdeaColorSlot } from '@/theme'
 import searchIcon from '@/assets/icons/search.png'
@@ -162,6 +163,14 @@ export default function IndexPage() {
   }, [activeIdeas, projects, query, tags])
 
   const commitIdeas = (next: Idea[]) => {
+    // Edits made in the app are attributed to the user, even on records the assistant touched last.
+    const previous = new Map(ideasRef.current.map((idea) => [idea.id, idea]))
+    next = next.map((idea) => {
+      const before = previous.get(idea.id)
+      return before && before !== idea && idea.updatedAt !== before.updatedAt && idea.updatedBy !== 'user'
+        ? { ...idea, updatedBy: 'user' as const }
+        : idea
+    })
     ideasRef.current = next
     setIdeas(next)
     saveIdeas(next)
@@ -255,7 +264,8 @@ export default function IndexPage() {
       tagIds: draftTagIds,
       pinned: false,
       priority: 'inbox',
-      archivedAt: null
+      archivedAt: null,
+      ...NEW_IDEA_FIELDS
     }
     commitIdeas([idea, ...ideas])
     recordIdeaChange({ ideaId: idea.id, before: null, after: idea, label: `新建「${draftTitle.trim()}」` })

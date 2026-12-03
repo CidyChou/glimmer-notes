@@ -37,7 +37,7 @@ export default function ArchivePage() {
     const current = ideas.find((idea) => idea.id === id)
     if (!current || current.archivedAt === null) return
     const updatedAt = Date.now()
-    const after = { ...current, archivedAt: null, updatedAt }
+    const after = { ...current, archivedAt: null, updatedAt, updatedBy: 'user' as const }
     const next = ideas.map((idea) => idea.id === id ? after : idea)
     setIdeas(next)
     saveIdeas(next)
